@@ -110,17 +110,19 @@
                             </script>
 
                             {{-- ADDRESS (REQUIRED) --}}
-                            <div class="w-[65%] flex h-10 items-center flex-1 bg-white border border-neutral-300 rounded-lg py-2 px-3 gap-2 focus-within:border-black focus-within:border-2">
-                                <img src="{{ asset('images/icons/black-location.svg') }}" alt="location" class="w-4 h-4 opacity-60">
-                                <input
-                                    type="text"
-                                    form="cart-form"
-                                    name="customer_address"
-                                    value="{{ old('customer_address', $customerAddress) }}"
-                                    placeholder="Address"
-                                    class="w-full bg-white rounded-lg text-sm focus:outline-none {{ $selectedCustomerId ? 'opacity-50 cursor-not-allowed' : '' }}"
-                                    {{ $selectedCustomerId ? 'disabled' : '' }}
-                                    onkeydown="if(event.key === 'Enter'){ event.preventDefault(); }">
+                            <div class="w-[65%]">
+                                <div class="flex h-10 items-center flex-1 bg-white border border-neutral-300 rounded-lg py-2 px-3 gap-2 focus-within:border-black focus-within:border-2">
+                                    <img src="{{ asset('images/icons/black-location.svg') }}" alt="location" class="w-4 h-4 opacity-60">
+                                    <input
+                                        type="text"
+                                        form="cart-form"
+                                        name="customer_address"
+                                        value="{{ old('customer_address', $customerAddress) }}"
+                                        placeholder="Address"
+                                        class="w-full bg-white rounded-lg text-sm focus:outline-none {{ $selectedCustomerId ? 'opacity-50 cursor-not-allowed' : '' }}"
+                                        {{ $selectedCustomerId ? 'disabled' : '' }}
+                                        onkeydown="if(event.key === 'Enter'){ event.preventDefault(); }">
+                                </div>
                             </div>
                         </div>
 
@@ -189,8 +191,13 @@
                         </a>
                     </div>
 
+                    {{-- NO CUSTOMER WARNING --}}
+                    @if($noCustomer)
+                        <p class="text-sm font-semibold text-red-500 mb-3 px-2 py-1 bg-red-200 rounded-md">Select a customer above before adding products.</p>
+                    @endunless
+
                     {{-- PRODUCT LIST --}}
-                    <div class="bg-neutral-0 rounded-xl shadow-[0_0_1px_0px_black] overflow-hidden">
+                    <div class="bg-neutral-0 rounded-xl shadow-[0_0_1px_0px_black] overflow-hidden {{ $noCustomer ? 'opacity-60' : '' }}">
 
                         {{-- HEADER --}}
                         <div class="flex items-center justify-between px-4 py-3 bg-white border-b border-neutral-200 text-xs font-semibold text-neutral-500">
@@ -215,8 +222,8 @@
                                 <input type="hidden" name="cash_received"    value="{{ $cashReceived }}">
 
                                 <button type="submit"
-                                    @if($product->quantity == 0) disabled @endif
-                                    class="w-full flex items-center justify-between px-4 py-3 border-b border-neutral-100 text-left {{ $product->quantity == 0 ? 'opacity-50 cursor-not-allowed' : 'hover:bg-neutral-100' }}">
+                                    @if($product->quantity == 0 || $noCustomer) disabled @endif
+                                    class="w-full flex items-center justify-between px-4 py-3 border-b border-neutral-100 text-left {{ $product->quantity == 0 || $noCustomer ? 'cursor-not-allowed' : 'hover:bg-neutral-100' }}">
 
                                     <div class="flex items-center gap-4">
                                         <span class="text-xs text-neutral-500 w-16">
@@ -272,4 +279,4 @@
 
     </main>
 
-</x-layout>np2
+</x-layout>

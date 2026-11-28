@@ -146,8 +146,7 @@ FourStripesPOS/
 │       ├── pos/
 │       │   ├── index.blade.php
 │       │   └── partials/
-│       │       ├── cart.blade.php
-│       │       └── shipping-fields.blade.php
+│       │       └── cart.blade.php
 │       │
 │       ├── inventory/
 │       │   ├── index.blade.php

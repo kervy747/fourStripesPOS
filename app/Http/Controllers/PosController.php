@@ -8,6 +8,7 @@ use App\Models\Sale;
 use App\Models\SaleItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class PosController extends Controller
 {
@@ -60,6 +61,10 @@ class PosController extends Controller
         // CALCULATE CHANGE
         $change = is_numeric($cashReceived) ? max($cashReceived - $total, 0) : 0;
 
+        // PRODUCTS ARE LOCKED UNTIL A NAME HAS BEEN SEARCHED (FIND CLICKED)
+        // A new customer (not found) still unlocks products — $customerName being set means Find was clicked
+        $noCustomer = !$selectedCustomerId && empty($customerName);
+
         return view('pos.index', compact(
             'products',
             'cart',
@@ -71,7 +76,8 @@ class PosController extends Controller
             'customerMatches',
             'cashReceived',
             'change',
-            'total'
+            'total',
+            'noCustomer'
         ));
     }
 
@@ -140,17 +146,20 @@ class PosController extends Controller
     // ADD PRODUCT TO CART
     public function add(Request $request, Product $product)
     {
+        // BLOCK ADD IF FIND HAS NEVER BEEN CLICKED (NO NAME IN SESSION AT ALL)
+        if (!session('cart_customer_id') && empty(session('cart_customer_name'))) {
+            return redirect()->back()->with('cart_warning', 'Please search for a customer before adding products.');
+        }
+
         // PRESERVE CUSTOMER FIELDS FROM HIDDEN INPUTS — ONLY IF NO CUSTOMER IS LOCKED IN
         if (!session('cart_customer_id')) {
             if ($request->filled('customer_name')) {
                 session(['cart_customer_name' => $request->input('customer_name')]);
             }
-            if ($request->filled('customer_phone')) {
-                session(['cart_customer_phone' => $request->input('customer_phone')]);
-            }
-            if ($request->filled('customer_address')) {
-                session(['cart_customer_address' => $request->input('customer_address')]);
-            }
+            // Use input() (not filled()) so empty strings still overwrite the session,
+            // preventing stale values from a previous entry from persisting.
+            session(['cart_customer_phone'   => $request->input('customer_phone', '')]);
+            session(['cart_customer_address' => $request->input('customer_address', '')]);
         }
 
         session(['cart_cash_received' => $request->input('cash_received', '')]);
@@ -232,11 +241,13 @@ class PosController extends Controller
         }
 
         // UPDATE TYPED QUANTITY
+        // Skip when checkout is the action — no need to reprocess quantities.
         if (
             $request->has('quantity') &&
             !$request->has('increase') &&
             !$request->has('decrease') &&
-            !$request->has('remove')
+            !$request->has('remove') &&
+            !$request->has('checkout')
         ) {
             foreach ($request->input('quantity') as $id => $quantity) {
                 $id       = (int) $id;
@@ -326,33 +337,55 @@ class PosController extends Controller
             }
         }
 
-        // CREATE THE SALE
-        $sale = Sale::create([
-            'customer_id'   => $customer->id,
-            'user_id'       => Auth::id(),
-            'cash_received' => $validated['cash_received'],
-            'change'        => $change,
-            'notes'         => $request->input('notes'),
-            'total'         => $total,
-        ]);
+        // CREATE THE SALE, SALE ITEMS, AND DEDUCT INVENTORY — ALL IN ONE TRANSACTION
+        // lockForUpdate() prevents concurrent checkouts from overselling the same product.
+        try {
+            $sale = DB::transaction(function () use ($cart, $customer, $validated, $change, $request, $total) {
 
-        // CREATE SALE ITEMS AND DEDUCT INVENTORY
-        foreach ($cart as $item) {
-            SaleItem::create([
-                'sale_id'    => $sale->id,
-                'product_id' => $item['product_id'],
-                'item_code'  => $item['item_code'],
-                'item_name'  => $item['name'],
-                'quantity'   => $item['quantity'],
-                'price'      => $item['price'],
-                'subtotal'   => $item['price'] * $item['quantity'],
-            ]);
+                // RE-VALIDATE LIVE STOCK FOR EVERY ITEM BEFORE COMMITTING
+                foreach ($cart as $item) {
+                    $product = Product::lockForUpdate()->find($item['product_id']);
 
-            $product = Product::find($item['product_id']);
+                    if (!$product) {
+                        throw new \Exception("Product \"{$item['name']}\" no longer exists.");
+                    }
 
-            if ($product) {
-                $product->decrement('quantity', $item['quantity']);
-            }
+                    if ($product->quantity < $item['quantity']) {
+                        throw new \Exception(
+                            "Insufficient stock for \"{$item['name']}\" — only {$product->quantity} unit(s) left. Please update the cart."
+                        );
+                    }
+                }
+
+                $sale = Sale::create([
+                    'customer_id'   => $customer->id,
+                    'user_id'       => Auth::id(),
+                    'cash_received' => $validated['cash_received'],
+                    'change'        => $change,
+                    'notes'         => $request->input('notes'),
+                    'total'         => $total,
+                ]);
+
+                foreach ($cart as $item) {
+                    SaleItem::create([
+                        'sale_id'    => $sale->id,
+                        'product_id' => $item['product_id'],
+                        'item_code'  => $item['item_code'],
+                        'item_name'  => $item['name'],
+                        'quantity'   => $item['quantity'],
+                        'price'      => $item['price'],
+                        'subtotal'   => $item['price'] * $item['quantity'],
+                    ]);
+
+                    // Re-fetch inside transaction to use the locked row
+                    $product = Product::lockForUpdate()->find($item['product_id']);
+                    $product->decrement('quantity', $item['quantity']);
+                }
+
+                return $sale;
+            });
+        } catch (\Exception $e) {
+            return redirect()->route('pos.index')->with('error', $e->getMessage());
         }
 
         // CLEAR CART AND CUSTOMER SESSION DATA
