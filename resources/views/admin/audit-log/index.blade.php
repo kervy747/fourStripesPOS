@@ -16,6 +16,7 @@
                         class="border border-neutral-200 rounded-lg px-3 py-2 text-sm font-body text-neutral-800 bg-white focus:outline-none focus:ring-2 focus:ring-brand-yellow">
                     <option value="">All Actions</option>
                     <option value="login"        @selected(request('action') === 'login')>Login</option>
+                    <option value="login_locked" @selected(request('action') === 'login_locked')>Login Locked</option>
                     <option value="logout"       @selected(request('action') === 'logout')>Logout</option>
                     <option value="purchase"     @selected(request('action') === 'purchase')>Purchase</option>
                     <option value="print_report" @selected(request('action') === 'print_report')>Print Report</option>
@@ -74,8 +75,10 @@
                                         {{ $log->user->first_name }} {{ $log->user->last_name }}
                                     </span>
                                     <span class="block text-xs text-neutral-400">{{ $log->user->role }}</span>
-                                @else
+                                @elseif ($log->user_id)
                                     <span class="text-neutral-400 italic">Deleted user</span>
+                                @else
+                                    <span class="text-neutral-400 italic">Guest</span>
                                 @endif
                             </td>
 
@@ -84,6 +87,7 @@
                                 @php
                                     $badgeClass = match($log->action) {
                                         'login'           => 'bg-info-tint text-info',
+                                        'login_locked'    => 'bg-danger-tint text-danger',
                                         'logout'          => 'bg-neutral-100 text-neutral-600',
                                         'purchase'        => 'bg-success-tint text-success',
                                         'print_report'    => 'bg-brand-yellow-tint text-brand-yellow-deep',
@@ -95,6 +99,7 @@
 
                                     $label = match($log->action) {
                                         'login'           => 'Login',
+                                        'login_locked'    => 'Login Locked',
                                         'logout'          => 'Logout',
                                         'purchase'        => 'Purchase',
                                         'print_report'    => 'Print Report',

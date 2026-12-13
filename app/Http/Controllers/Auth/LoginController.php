@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class LoginController extends Controller
 {
@@ -23,7 +25,20 @@ class LoginController extends Controller
             'password' => ['required'],
         ]);
 
+        $key = $this->throttleKey($request);
+
+        // BLOCK IF TOO MANY FAILED ATTEMPTS
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $seconds = RateLimiter::availableIn($key);
+
+            return back()->withErrors([
+                'email' => "Too many login attempts. Please try again in {$seconds} seconds.",
+            ])->onlyInput('email');
+        }
+
         if (Auth::attempt($credentials)) {
+            RateLimiter::clear($key);
+
             $request->session()->regenerate();
 
             AuditLog::record(
@@ -33,6 +48,9 @@ class LoginController extends Controller
 
             return redirect()->intended(route('dashboard.index'));
         }
+
+        // COUNT THE FAILED ATTEMPT (LOCKOUT WINDOW: 60 SECONDS)
+        RateLimiter::hit($key, 60);
 
         return back()->withErrors([
             'email' => 'These credentials do not match our records.',
@@ -54,4 +72,10 @@ class LoginController extends Controller
 
         return redirect()->route('login');
     }
-}       
+
+    // UNIQUE KEY PER EMAIL + IP
+    protected function throttleKey(Request $request): string
+    {
+        return Str::transliterate(Str::lower($request->input('email')) . '|' . $request->ip());
+    }
+}
