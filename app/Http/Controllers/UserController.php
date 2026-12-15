@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class UserController extends Controller
 {
@@ -126,7 +128,16 @@ class UserController extends Controller
             return back()->with('error', 'You cannot deactivate your own account.');
         }
 
-        $user->update(['is_active' => ! $user->is_active]);
+        $user->is_active = ! $user->is_active;
+        $user->save();
+
+        // LOG OUT DEACTIVATED USER
+        if (! $user->is_active) {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+
+            $user->setRememberToken(Str::random(60));
+            $user->save();
+        }
 
         $status  = $user->is_active ? 'activated' : 'deactivated';
         $message = $user->is_active ? 'User activated successfully.' : 'User deactivated successfully.';

@@ -36,6 +36,9 @@ class LoginController extends Controller
             ])->onlyInput('email');
         }
 
+        // ACTIVE ACCOUNTS ONLY
+        $credentials['is_active'] = true;
+
         if (Auth::attempt($credentials)) {
             RateLimiter::clear($key);
 
